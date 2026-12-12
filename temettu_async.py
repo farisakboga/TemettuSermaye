@@ -30,7 +30,10 @@ CIKTI_JSON = "temettu_verileri.json"
 DEBUG_DIR  = Path("debug")
 MIN_ORAN   = 0.6   # Yeni veri, ayni yillardaki eski kayit sayisinin en az %60'i olmali
 
-SEKMELER = {"temettu": r"Temettüler", "sermaye_artirimi": r"Sermaye Artırımları"}
+SERMAYE_AKTIF = False   # True: sermaye artirimlari da cekilir
+SEKMELER = {"temettu": r"Temettüler"}
+if SERMAYE_AKTIF:
+    SEKMELER["sermaye_artirimi"] = r"Sermaye Artırımları"
 DURUMLAR = ["Bekleyenler", "Tamamlananlar"]
 
 AYLAR = ["oca", "sub", "mar", "nis", "may", "haz", "tem", "agu", "eyl", "eki", "kas", "ara"]
@@ -252,7 +255,7 @@ async def tablo_oku(page: Page):
 
 
 async def kazi() -> tuple:
-    veri = {"temettu": {}, "sermaye_artirimi": {}}
+    veri = {tur: {} for tur in SEKMELER}
     yakalanan = []
 
     async with async_playwright() as pw:
@@ -338,7 +341,7 @@ def birlestir(eski: list, veri: dict, yillar: list) -> list:
         if not yeni_adet or yeni_adet < eski_adet * MIN_ORAN:
             raise RuntimeError(f"{tur} verisi supheli derecede az, JSON degistirilmedi")
 
-    semboller = sorted(set(eski_map) | set(veri["temettu"]) | set(veri["sermaye_artirimi"]))
+    semboller = sorted(set(eski_map).union(*veri.values()))
     sonuc = []
     for sembol in semboller:
         e = eski_map.get(sembol, {})
@@ -355,6 +358,9 @@ def birlestir(eski: list, veri: dict, yillar: list) -> list:
             arsiv = [r for r in e.get(tur, []) if 0 < yil_of(r) < ilk_yil]
             hisse[tur] = sorted(yeni + arsiv, reverse=True,
                                 key=lambda r: tarih_cevir(r["Tarih"]).split("-")[::-1])
+        # Cekilmeyen turlerdeki eski kayitlar oldugu gibi kalir
+        for tur in ("temettu", "sermaye_artirimi"):
+            hisse.setdefault(tur, e.get(tur, []))
         hisse["hata"] = None
         sonuc.append(hisse)
     return sonuc
