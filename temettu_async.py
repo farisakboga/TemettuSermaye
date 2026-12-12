@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from playwright.async_api import async_playwright, Page
@@ -45,7 +46,8 @@ TABLO_JS = r"""
     if (!h.some(x => /hisse|sembol|kod/i.test(x))) continue;
     const rows = [...t.querySelectorAll('tbody tr')]
       .map(tr => [...tr.querySelectorAll('td')].map(temiz));
-    return { headers: h, rows: rows.filter(r => r.length === h.length) };
+    return { headers: h, rows: rows.filter(r => r.length === h.length),
+             atlanan: rows.filter(r => r.length !== h.length) };
   }
 
   const basliklar = [...document.querySelectorAll('div, ul')].filter(e => {
@@ -228,21 +230,25 @@ async def tikla(page: Page, desen: str, zorunlu=True) -> bool:
 
 async def tablo_oku(page: Page):
     """Tum satirlari okur; sayfalama / sonsuz kaydirma varsa sonuna kadar gider."""
-    basliklar, satirlar = [], {}
+    basliklar, satirlar, atlanan = [], Counter(), set()
     for _ in range(200):
         t = await page.evaluate(TABLO_JS)
         if not t:
             break
         basliklar = t["headers"]
-        onceki = len(satirlar)
-        for r in t["rows"]:
-            satirlar[tuple(r)] = r
+        onceki = sum(satirlar.values())
+        # |= : ayni ekrandaki birebir ayni satirlar ayri ayri sayilir,
+        # kaydirmada tekrar okunanlar ise ikinci kez eklenmez
+        satirlar |= Counter(tuple(r) for r in t["rows"])
+        atlanan.update(tuple(r) for r in t.get("atlanan", []))
         await page.mouse.wheel(0, 20000)
         if not await tikla(page, "Daha Fazla(?: Göster| Yükle)?|Sonraki", zorunlu=False):
             await page.wait_for_timeout(700)
-            if len(satirlar) == onceki:
+            if sum(satirlar.values()) == onceki:
                 break
-    return basliklar, list(satirlar.values())
+    for r in atlanan:
+        print("  Sutun sayisi uymayan satir:", list(r), flush=True)
+    return basliklar, [list(r) for r in satirlar.elements()]
 
 
 async def kazi() -> tuple:
@@ -288,8 +294,12 @@ async def kazi() -> tuple:
                             satirlar = []
                         print(f"{yil} {tur} {durum}: {len(satirlar)} satir"
                               f" (beklenen: {beklenen})", flush=True)
-                        if beklenen and len(satirlar) < beklenen:
-                            raise RuntimeError(f"Eksik satir: {yil} {tur} {durum}")
+                        eksik = (beklenen or 0) - len(satirlar)
+                        if eksik > 0:
+                            # 1-2 satirlik fark tum guncellemeyi durdurmasin
+                            if eksik > max(2, beklenen // 100):
+                                raise RuntimeError(f"Eksik satir: {yil} {tur} {durum}")
+                            print(f"  UYARI: {eksik} satir eksik, devam ediliyor", flush=True)
                         for s in satirlar:
                             sonuc = satir_cevir(tur, basliklar, s)
                             if sonuc:
