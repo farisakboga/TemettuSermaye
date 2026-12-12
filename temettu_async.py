@@ -1,228 +1,369 @@
 """
 temettu_async.py
 ----------------
-async playwright ile yüksek hızlı temettü/sermaye artırımı kazıyıcı.
-600 hisse için tahmini süre: ~15-20 dakika (CONCURRENT_TABS=20 ile)
+Kaynak: https://fvt.com.tr/sermaye-temettu
+
+Sayfadaki her yil sekmesini, Temettuler / Sermaye Artirimlari sekmelerini ve
+Bekleyenler / Tamamlananlar listelerini gezip temettu_verileri.json dosyasini
+uretir. JSON yapisi eskisiyle aynidir, index.html degismeden calisir.
+
+FVT'nin kapsamadigi eski yillar (ornegin 2019 oncesi) mevcut JSON'dan korunur.
+Bir sorun olursa JSON'a DOKUNULMAZ, debug/ klasorune inceleme dosyalari yazilir.
 
 Kurulum:
-  pip install playwright pandas
+  pip install playwright
   playwright install chromium
 """
 
 import asyncio
 import json
-import time
-import random
-import urllib.request
+import os
+import re
+import sys
 from pathlib import Path
-import pandas as pd
+
 from playwright.async_api import async_playwright, Page
 
-# ─── Ayarlar ─────────────────────────────────────────────────────────────────
-CIKTI_JSON      = "temettu_verileri.json"
-HATA_LOG        = "hata_log.json"
-CONCURRENT_TABS = 20       # Aynı anda açık tab sayısı — 15-25 arası önerilir
-SAYFA_TIMEOUT   = 35000    # Sayfa yükleme timeout (ms) — networkidle için artırıldı
-YENIDEN_DENEME  = 2        # Hata durumunda kaç kez tekrar denesin
+URL        = os.environ.get("KAYNAK_URL", "https://fvt.com.tr/sermaye-temettu")
+CIKTI_JSON = "temettu_verileri.json"
+DEBUG_DIR  = Path("debug")
+MIN_ORAN   = 0.6   # Yeni veri, ayni yillardaki eski kayit sayisinin en az %60'i olmali
 
-# ─── Sembol listesi ──────────────────────────────────────────────────────────
-# İstersen harici dosyadan oku: semboller = Path("semboller.txt").read_text().split()
-SEMBOLLER = [
-"A1CAP","A1YEN","ACSEL","ADEL","ADESE","ADGYO","AEFES","AFYON","AGESA","AGHOL","AGROT","AGYO","AHGAZ","AHSGY","AKBNK","AKCNS","AKENR","AKFGY","AKFIS","AKFYE","AKGRT","AKMGY","AKSA","AKSEN","AKSGY","AKSUE","AKYHO","ALARK","ALBRK","ALCAR","ALCTL","ALFAS","ALGYO","ALKA","ALKIM","ALKLC","ALTINS1","ALTNY","ALVES","ANELE","ANGEN","ANHYT","ANSGR","ARASE","ARCLK","ARDYZ","ARENA","ARMGD","ARSAN","ARTMS","ARZUM","ASELS","ASGYO","ASTOR","ASUZU","ATAGY","ATAKP","ATATP","ATEKS","ATLAS","ATSYH","AVGYO","AVHOL","AVOD","AVPGY","AVTUR","AYCES","AYDEM","AYEN","AYES","AYGAZ","AZTEK","BAGFS","BAHKM","BAKAB","BALAT","BALSU","BANVT","BARMA","BASCM","BASGZ","BAYRK","BEGYO","BERA","BESLR","BEYAZ","BFREN","BIENY","BIGCH","BIGEN","BIMAS","BINBN","BINHO","BIOEN","BIZIM","BJKAS","BLCYT","BMSCH","BMSTL","BNTAS","BOBET","BORLS","BORSK","BOSSA","BRISA","BRKO","BRKSN","BRKVY","BRLSM","BRMEN","BRSAN","BRYAT","BSOKE","BTCIM","BUCIM","BULGS","BURCE","BURVA","BVSAN","BYDNR","CANTE","CASA","CATES","CCOLA","CELHA","CEMAS","CEMTS","CEMZY","CEOEM","CGCAM","CIMSA","CLEBI","CMBTN","CMENT","CONSE","COSMO","CRDFA","CRFSA","CUSAN","CVKMD","CWENE","DAGI","DAPGM","DARDL","DCTTR","DENGE","DERHL","DERIM","DESA","DESPC","DEVA","DGATE","DGGYO","DGNMO","DIRIT","DITAS","DMLKTG","DMRGD","DMSAS","DNISI","DOAS","DOBUR","DOCO","DOFER","DOGUB","DOHOL","DOKTA","DSTKF","DURDO","DURKN","DYOBY","DZGYO","EBEBK","ECILC","ECZYT","EDATA","EDIP","EFORC","EGEEN","EGEGY","EGEPO","EGGUB","EGPRO","EGSER","EKGYO","EKIZ","EKOS","EKSUN","ELITE","EMKEL","EMNIS","ENDAE","ENERY","ENJSA","ENKAI","ENSRI","ENTRA","EPLAS","ERBOS","ERCB","EREGL","ERSU","ESCAR","ESCOM","ESEN","ETILR","ETYAT","EUHOL","EUKYO","EUPWR","EUREN","EUYO","EYGYO","FADE","FENER","FLAP","FMIZP","FONET","FORMT","FORTE","FRIGO","FROTO","FZLGY","GARAN","GARFA","GEDIK","GEDZA","GENIL","GENTS","GEREL","GESAN","GIPTA","GLBMD","GLCVY","GLRMK","GLRYH","GLYHO","GMTAS","GOKNR","GOLTS","GOODY","GOZDE","GRNYO","GRSEL","GRTHO","GSDDE","GSDHO","GSRAY","GUBRF","GUNDG","GWIND","GZNMI","HALKB","HATEK","HATSN","HDFGS","HEDEF","HEKTS","HKTM","HLGYO","HOROZ","HRKET","HTTBT","HUBVC","HUNER","HURGZ","ICBCT","ICUGS","IDGYO","IEYHO","IHAAS","IHEVA","IHGZT","IHLAS","IHLGM","IHYAY","IMASM","INDES","INFO","INGRM","INTEK","INTEM","INVEO","INVES","IPEKE","ISATR","ISBIR","ISBTR","ISCTR","ISDMR","ISFIN","ISGSY","ISGYO","ISKPL","ISKUR","ISMEN","ISSEN","ISYAT","IZENR","IZFAS","IZINV","IZMDC","JANTS","KAPLM","KAREL","KARSN","KARTN","KATMR","KAYSE","KBORU","KCAER","KCHOL","KENT","KERVN","KFEIN","KGYO","KIMMR","KLGYO","KLKIM","KLMSN","KLNMA","KLRHO","KLSER","KLSYN","KLYPV","KMPUR","KNFRT","KOCMT","KONKA","KONTR","KONYA","KOPOL","KORDS","KOTON","KOZAA","KOZAL","KRDMA","KRDMB","KRDMD","KRGYO","KRONT","KRPLS","KRSTL","KRTEK","KRVGD","KSTUR","KTLEV","KTSKR","KUTPO","KUVVA","KUYAS","KZBGY","KZGYO","LIDER","LIDFA","LILAK","LINK","LKMNH","LMKDC","LOGO","LRSHO","LUKSK","LYDHO","LYDYE","MAALT","MACKO","MAGEN","MAKIM","MAKTK","MANAS","MARBL","MARKA","MARTI","MAVI","MEDTR","MEGAP","MEGMT","MEKAG","MEPET","MERCN","MERIT","MERKO","METRO","METUR","MGROS","MHRGY","MIATK","MMCAS","MNDRS","MNDTR","MOBTL","MOGAN","MOPAS","MPARK","MRGYO","MRSHL","MSGYO","MTRKS","MTRYO","MZHLD","NATEN","NETAS","NIBAS","NTGAZ","NTHOL","NUGYO","NUHCM","OBAMS","OBASE","ODAS","ODINE","OFSYM","ONCSM","ONRYT","ORCAY","ORGE","ORMA","OSMEN","OSTIM","OTKAR","OTTO","OYAKC","OYAYO","OYLUM","OYYAT","OZATD","OZGYO","OZKGY","OZRDN","OZSUB","OZYSR","PAGYO","PAMEL","PAPIL","PARSN","PASEU","PATEK","PCILT","PEKGY","PENGD","PENTA","PETKM","PETUN","PGSUS","PINSU","PKART","PKENT","PLTUR","PNLSN","PNSUT","POLHO","POLTK","PRDGS","PRKAB","PRKME","PRZMA","PSDTC","PSGYO","QNBFK","QNBTR","QUAGR","RALYH","RAYSG","REEDR","RGYAS","RNPOL","RODRG","RTALB","RUBNS","RUZYE","RYGYO","RYSAS","SAFKR","SAHOL","SAMAT","SANEL","SANFM","SANKO","SARKY","SASA","SAYAS","SDTTR","SEGMN","SEGYO","SEKFK","SEKUR","SELEC","SELGD","SELVA","SERNT","SEYKM","SILVR","SISE","SKBNK","SKTAS","SKYLP","SKYMD","SMART","SMRTG","SMRVA","SNGYO","SNICA","SNKRN","SNPAM","SODSN","SOKE","SOKM","SONME","SRVGY","SUMAS","SUNTK","SURGY","SUWEN","TABGD","TARKM","TATEN","TATGD","TAVHL","TBORG","TCELL","TCKRC","TDGYO","TEHOL","TEKTU","TERA","TEZOL","TGSAS","THYAO","TKFEN","TKNSA","TLMAN","TMPOL","TMSN","TNZTP","TOASO","TRCAS","TRGYO","TRHOL","TRILC","TSGYO","TSKB","TSPOR","TTKOM","TTRAK","TUCLK","TUKAS","TUPRS","TUREX","TURGG","TURSG","UFUK","ULAS","ULKER","ULUFA","ULUSE","ULUUN","UMPAS","UNLU","USAK","VAKBN","VAKFN","VAKKO","VANGD","VBTYZ","VERTU","VERUS","VESBE","VESTL","VKFYO","VKGYO","VKING","VRGYO","VSNMD","YAPRK","YATAS","YAYLA","YBTAS","YEOTK","YESIL","YGGYO","YGYO","YIGIT","YKBNK","YKSLN","YONGA","YUNSA","YYAPI","YYLGD","ZEDUR","ZOREN","ZRGYO",
-    # Buraya geri kalan 560 sembolü ekle...
-]
+SEKMELER = {"temettu": r"Temettüler", "sermaye_artirimi": r"Sermaye Artırımları"}
+DURUMLAR = ["Bekleyenler", "Tamamlananlar"]
 
-# Harici dosyadan okuma (semboller.txt — her satırda bir sembol):
-# SEMBOLLER_DOSYASI = "semboller.txt"
-# if Path(SEMBOLLER_DOSYASI).exists():
-#     SEMBOLLER = [s.strip() for s in Path(SEMBOLLER_DOSYASI).read_text(encoding="utf-8").splitlines() if s.strip()]
+AYLAR = ["oca", "sub", "mar", "nis", "may", "haz", "tem", "agu", "eyl", "eki", "kas", "ara"]
+
+# Sayfadaki tabloyu okur: once <table>, yoksa div tabanli izgara
+TABLO_JS = r"""
+() => {
+  const gorunur = e => e.getClientRects().length > 0;
+  const temiz = e => (e.innerText || '').trim().replace(/\s+/g, ' ');
+
+  for (const t of [...document.querySelectorAll('table')].filter(gorunur)) {
+    const h = [...t.querySelectorAll('thead th, thead td')].map(temiz);
+    if (!h.some(x => /hisse|sembol|kod/i.test(x))) continue;
+    const rows = [...t.querySelectorAll('tbody tr')]
+      .map(tr => [...tr.querySelectorAll('td')].map(temiz));
+    return { headers: h, rows: rows.filter(r => r.length === h.length) };
+  }
+
+  const basliklar = [...document.querySelectorAll('div, ul')].filter(e => {
+    if (!gorunur(e) || e.children.length < 3 || e.children.length > 12) return false;
+    const c = [...e.children].map(temiz);
+    return c.some(x => /^(hisse|sembol|kod)$/i.test(x)) && c.some(x => /tarih/i.test(x));
+  });
+  if (!basliklar.length) return null;
+
+  const bas = basliklar[0];
+  const h = [...bas.children].map(temiz);
+  let kap = bas, rows = [];
+  for (let i = 0; i < 3 && kap.parentElement && !rows.length; i++, kap = kap.parentElement) {
+    let el = kap.nextElementSibling;
+    while (el) {
+      const adaylar = el.children.length === h.length ? [el] : [...el.querySelectorAll('*')]
+        .filter(x => x.children.length === h.length);
+      for (const a of adaylar) {
+        if (rows.some(r => r.el.contains(a))) continue;
+        rows.push({ el: a, c: [...a.children].map(temiz) });
+      }
+      el = el.nextElementSibling;
+    }
+  }
+  return { headers: h, rows: rows.map(r => r.c) };
+}
+"""
 
 
-# ─── Yardımcı fonksiyonlar ────────────────────────────────────────────────────
-def url_olustur(sembol: str) -> str:
-    return f"https://fintables.com/sirketler/{sembol}/sermaye-artirimlari-temettuler"
+# ─── Donusturuculer ──────────────────────────────────────────────────────────
+def sade(s: str) -> str:
+    s = s.replace("İ", "i").replace("I", "i").lower()
+    return s.translate(str.maketrans("çğıöşü", "cgiosu")).strip()
 
 
-def tablo_isle(tablo_js: dict) -> list:
-    headers = tablo_js.get("headers", [])
-    rows    = tablo_js.get("rows", [])
-    if not rows:
-        return []
-    max_cols = max(len(r) for r in rows)
-    if not headers:
-        headers = [f"Sutun {i+1}" for i in range(max_cols)]
+def tarih_cevir(s: str) -> str:
+    """Her turlu tarihi GG-AA-YYYY yapar; tarih yoksa bos doner."""
+    t = sade(s or "")
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
+    if m:
+        y, a, g = m.groups()
+        return f"{int(g):02d}-{int(a):02d}-{y}"
+    m = re.search(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", t)
+    if m:
+        g, a, y = m.groups()
+        return f"{int(g):02d}-{int(a):02d}-{y}"
+    m = re.search(r"(\d{1,2})\s+([a-z]{3,})\.?\s+(\d{4})", t)
+    if m and m.group(2)[:3] in AYLAR:
+        g, ay, y = m.groups()
+        return f"{int(g):02d}-{AYLAR.index(ay[:3]) + 1:02d}-{y}"
+    return ""
+
+
+def sayi(s: str):
+    """'1.234,56 ₺', '% 3,2', '1,5 Mr' -> float; yoksa None."""
+    t = sade(s or "")
+    m = re.search(r"-?\d[\d.]*(?:,\d+)?", t)
+    if not m:
+        return None
+    n = float(m.group(0).replace(".", "").replace(",", "."))
+    ek = re.match(r"\s*(mr|milyar|mn|milyon|bin)\b", t[m.end():])
+    if ek:
+        n *= {"mr": 1e9, "milyar": 1e9, "mn": 1e6, "milyon": 1e6, "bin": 1e3}[ek.group(1)]
+    return n
+
+
+def tr(n, hane=2) -> str:
+    if n is None:
+        return ""
+    return f"{n:,.{hane}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def sutun(basliklar, *kosul, haric=()):
+    for i, h in enumerate(basliklar):
+        if all(k in h for k in kosul) and not any(x in h for x in haric):
+            return i
+    return None
+
+
+def satir_cevir(tur: str, basliklar: list, satir: list):
+    """Tek satiri (sembol, kayit) yapar. Taninmayan sutun duzeninde hata verir."""
+    h = [sade(x) for x in basliklar]
+    al = lambda i: satir[i] if i is not None else ""
+
+    i_sem = next((i for i, x in enumerate(h) if re.search(r"hisse$|sembol|^kod|^hisse kodu", x)), None)
+    i_tar = sutun(h, "tarih")
+    if i_sem is None or i_tar is None:
+        raise ValueError(f"Hisse/Tarih sutunu yok: {basliklar}")
+
+    m = re.match(r"\s*([A-Z0-9]{3,8})\b", al(i_sem))
+    tarih = tarih_cevir(al(i_tar))
+    if not m or not tarih:
+        return None
+    sembol = m.group(1)
+
+    if tur == "temettu":
+        i_brut, i_net = sutun(h, "brut"), sutun(h, "net")
+        if i_brut is None:
+            raise ValueError(f"Brut sutunu yok: {basliklar}")
+        i_ver = sutun(h, "verim")
+        i_top = sutun(h, "dagitim")
+        if i_top is None:
+            i_top = sutun(h, "toplam")
+        verim, top = sayi(al(i_ver)), sayi(al(i_top))
+        return sembol, {
+            "Tarih": tarih,
+            "Temettü Verim (%)": "" if verim is None else "% " + tr(verim),
+            "Hisse Başı Brüt TL": "" if sayi(al(i_brut)) is None else tr(sayi(al(i_brut)), 4) + " ₺",
+            "Hisse Başı Net TL": "" if sayi(al(i_net)) is None else tr(sayi(al(i_net)), 4) + " ₺",
+            "Toplam Temettü (TL)": "" if top is None else tr(top, 0) + " ₺",
+            "Dağıtma Oranı (%)": "",
+        }
+
+    sutunlar = {
+        "Bedelli Oran (%)": sutun(h, "bedelli"),
+        "Tahsisli Oran (%)": sutun(h, "tahsisli"),
+        "Bedelsiz IK Oran (%)": sutun(h, "bedelsiz", haric=("temett", "kar pay")),
+        "Bedelsiz Temettü Oran (%)": next(
+            (i for i, x in enumerate(h)
+             if ("temett" in x or "kar pay" in x) and ("bedelsiz" in x or "oran" in x)), None),
+    }
+    kayit = {"Tarih": tarih, "Bölünme Sonrası Sermaye (TL)": ""}
+    i_son = sutun(h, "sermaye", haric=("oran", "tur", "tip", "onceki", "mevcut", "artir"))
+    kayit["Bölünme Sonrası Sermaye (TL)"] = al(i_son)
+
+    if any(v is not None for v in sutunlar.values()):
+        for ad, i in sutunlar.items():
+            n = sayi(al(i))
+            kayit[ad] = tr(n) if n else ""
     else:
-        headers = (headers + [f"Sutun {i+1}" for i in range(len(headers), max_cols)])[:max_cols]
-    rows = [r + [""] * (max_cols - len(r)) for r in rows]
-    return pd.DataFrame(rows, columns=headers).to_dict(orient="records")
+        # "Tur" + "Oran" duzeni
+        i_tur = sutun(h, "tur")
+        if i_tur is None:
+            i_tur = sutun(h, "tip")
+        i_oran = sutun(h, "oran")
+        if i_tur is None or i_oran is None:
+            raise ValueError(f"Sermaye sutunlari taninmadi: {basliklar}")
+        t = sade(al(i_tur))
+        ad = ("Tahsisli Oran (%)" if "tahsisli" in t
+              else "Bedelli Oran (%)" if "bedelli" in t
+              else "Bedelsiz Temettü Oran (%)" if ("temett" in t or "kar pay" in t)
+              else "Bedelsiz IK Oran (%)" if ("bedelsiz" in t or "ic kaynak" in t)
+              else None)
+        if ad is None:
+            raise ValueError(f"Bilinmeyen sermaye artirimi turu: {al(i_tur)}")
+        for k in sutunlar:
+            kayit[k] = ""
+        n = sayi(al(i_oran))
+        kayit[ad] = tr(n) if n else ""
+    return sembol, kayit
 
 
-# ─── Tek sembol çekme ─────────────────────────────────────────────────────────
-async def sembol_cek(sembol: str, page: Page, deneme: int = 0) -> dict:
-    sonuc = {"sembol": sembol, "temettu": [], "sermaye_artirimi": [], "hata": None}
+# ─── Sayfa gezinme ───────────────────────────────────────────────────────────
+async def bekle(page: Page):
+    """Liste degismeyi birakana kadar bekler."""
     try:
-        # networkidle: tüm XHR/fetch istekleri tamamlanana kadar bekler
-        await page.goto(url_olustur(sembol), wait_until="networkidle", timeout=SAYFA_TIMEOUT)
+        await page.wait_for_load_state("networkidle", timeout=10000)
+    except Exception:
+        pass
+    onceki = None
+    for _ in range(15):
+        await page.wait_for_timeout(800)
+        simdi = await page.evaluate("() => document.body.innerText")
+        if simdi == onceki and "Yukleniyor" not in simdi and "Yükleniyor" not in simdi:
+            return
+        onceki = simdi
 
-        # Tablo yoksa boş dön
+
+async def tikla(page: Page, desen: str, zorunlu=True) -> bool:
+    hedef = page.get_by_text(re.compile(rf"^\s*(?:{desen})\s*(?:\(\d+\))?\s*$"))
+    for i in range(await hedef.count()):
+        if await hedef.nth(i).is_visible():
+            await hedef.nth(i).click()
+            await bekle(page)
+            return True
+    if zorunlu:
+        raise RuntimeError(f"Sayfada bulunamadi: {desen}")
+    return False
+
+
+async def tablo_oku(page: Page):
+    """Tum satirlari okur; sayfalama / sonsuz kaydirma varsa sonuna kadar gider."""
+    basliklar, satirlar = [], {}
+    for _ in range(200):
+        t = await page.evaluate(TABLO_JS)
+        if not t:
+            break
+        basliklar = t["headers"]
+        onceki = len(satirlar)
+        for r in t["rows"]:
+            satirlar[tuple(r)] = r
+        await page.mouse.wheel(0, 20000)
+        if not await tikla(page, "Daha Fazla(?: Göster| Yükle)?|Sonraki", zorunlu=False):
+            await page.wait_for_timeout(700)
+            if len(satirlar) == onceki:
+                break
+    return basliklar, list(satirlar.values())
+
+
+async def kazi() -> tuple:
+    veri = {"temettu": {}, "sermaye_artirimi": {}}
+    yakalanan = []
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        context = await browser.new_context(
+            viewport={"width": 1440, "height": 2000}, locale="tr-TR",
+            timezone_id="Europe/Istanbul")
+        page = await context.new_page()
+
+        async def yakala(r):
+            if "json" in r.headers.get("content-type", ""):
+                try:
+                    yakalanan.append({"url": r.url, "govde": (await r.text())[:20000]})
+                except Exception:
+                    pass
+        page.on("response", yakala)
+
         try:
-            await page.wait_for_selector("table tbody tr", timeout=8000)
+            await page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+            await page.get_by_text(re.compile(r"^\s*20\d\d\s*$")).first.wait_for(timeout=45000)
+            await bekle(page)
+
+            yillar = sorted({int(x.strip()) for x in
+                             await page.get_by_text(re.compile(r"^\s*20\d\d\s*$")).all_inner_texts()
+                             if x.strip()}, reverse=True)
+            print("Yil sekmeleri:", yillar, flush=True)
+
+            for yil in yillar:
+                for tur, sekme in SEKMELER.items():
+                    await tikla(page, str(yil))
+                    await tikla(page, sekme)
+                    for durum in DURUMLAR:
+                        var = await tikla(page, durum, zorunlu=False)
+                        govde = await page.evaluate("() => document.body.innerText")
+                        m = re.search(rf"{durum}\s*\((\d+)\)", govde)
+                        beklenen = int(m.group(1)) if m else None
+                        basliklar, satirlar = await tablo_oku(page)
+                        if beklenen == 0:
+                            satirlar = []
+                        print(f"{yil} {tur} {durum}: {len(satirlar)} satir"
+                              f" (beklenen: {beklenen})", flush=True)
+                        if beklenen and len(satirlar) < beklenen:
+                            raise RuntimeError(f"Eksik satir: {yil} {tur} {durum}")
+                        for s in satirlar:
+                            sonuc = satir_cevir(tur, basliklar, s)
+                            if sonuc:
+                                sembol, kayit = sonuc
+                                anahtar = json.dumps(kayit, sort_keys=True)
+                                veri[tur].setdefault(sembol, {})[anahtar] = kayit
+                        if not var:
+                            break   # bu sekmede durum dugmesi yok
         except Exception:
-            return sonuc
+            DEBUG_DIR.mkdir(exist_ok=True)
+            await page.screenshot(path=str(DEBUG_DIR / "ekran.png"), full_page=True)
+            (DEBUG_DIR / "sayfa.html").write_text(await page.content(), encoding="utf-8")
+            (DEBUG_DIR / "api.json").write_text(
+                json.dumps(yakalanan, ensure_ascii=False, indent=2), encoding="utf-8")
+            raise
+        finally:
+            await browser.close()
 
-        # Hücre içerikleri stabilize olana kadar bekle (maks 5 sn)
-        # Satırlar baştan var ama değerler (oran, tutar) geç dolabiliyor
-        onceki_icerik = ""
-        for _ in range(5):
-            await page.wait_for_timeout(3000)
-            icerik = await page.evaluate("""
-                () => Array.from(document.querySelectorAll('table tbody tr td'))
-                          .map(td => td.innerText.trim())
-                          .join('|')
-            """)
-            if icerik == onceki_icerik:
-                break  # İçerik değişmedi, render tamamlandı
-            onceki_icerik = icerik
+    return veri, yillar
 
-        tablolar = await page.evaluate("""
-            () => Array.from(document.querySelectorAll('table')).map(tbl => ({
-                headers: Array.from(tbl.querySelectorAll('thead th, thead td'))
-                             .map(h => h.innerText.trim().replace(/\\s+/g, ' ')),
-                rows: Array.from(tbl.querySelectorAll('tbody tr'))
-                         .map(tr => Array.from(tr.querySelectorAll('td'))
-                                       .map(td => td.innerText.trim().replace(/\\s+/g, ' ')))
-                         .filter(r => r.length > 0)
-            }))
-        """)
 
-        for tablo in tablolar:
-            baslik = " ".join(tablo.get("headers", [])).lower()
-            kayit  = tablo_isle(tablo)
-            if not kayit:
-                continue
-            if any(k in baslik for k in ["temettu verim", "hisse basi", "brut", "dagitma",
-                                          "temettü verim", "hisse başı", "brüt", "dağıtma"]):
-                sonuc["temettu"] = kayit
-            elif any(k in baslik for k in ["bedelsiz", "bedelli", "bolunme", "tahsisli", "sermaye",
-                                            "bölünme"]):
-                sonuc["sermaye_artirimi"] = kayit
-            else:
-                if not sonuc["temettu"]:
-                    sonuc["temettu"] = kayit
-                elif not sonuc["sermaye_artirimi"]:
-                    sonuc["sermaye_artirimi"] = kayit
+# ─── Eski veriyle birlestirme ────────────────────────────────────────────────
+def yil_of(kayit) -> int:
+    t = tarih_cevir(kayit.get("Tarih", ""))
+    return int(t[-4:]) if t else 0
 
-    except Exception as e:
-        hata_str = str(e)
-        if deneme < YENIDEN_DENEME:
-            await asyncio.sleep(random.uniform(1, 2))
-            return await sembol_cek(sembol, page, deneme + 1)
-        sonuc["hata"] = hata_str
 
+def birlestir(eski: list, veri: dict, yillar: list) -> list:
+    ilk_yil = min(yillar)
+    eski_map = {s["sembol"]: s for s in eski}
+
+    for tur in veri:
+        yeni_adet = sum(len(v) for v in veri[tur].values())
+        eski_adet = sum(1 for s in eski for r in s.get(tur, []) if yil_of(r) >= ilk_yil)
+        print(f"{tur}: FVT {yeni_adet} | eski dosyada {ilk_yil}+ {eski_adet}")
+        if not yeni_adet or yeni_adet < eski_adet * MIN_ORAN:
+            raise RuntimeError(f"{tur} verisi supheli derecede az, JSON degistirilmedi")
+
+    semboller = sorted(set(eski_map) | set(veri["temettu"]) | set(veri["sermaye_artirimi"]))
+    sonuc = []
+    for sembol in semboller:
+        e = eski_map.get(sembol, {})
+        hisse = {"sembol": sembol}
+        for tur in veri:
+            yeni = list(veri[tur].get(sembol, {}).values())
+            onceki = {r.get("Tarih"): r for r in e.get(tur, [])}
+            # FVT'de olmayan alanlari eski kayittan tamamla
+            for r in yeni:
+                o = onceki.get(r["Tarih"], {})
+                for alan in ("Dağıtma Oranı (%)", "Bölünme Sonrası Sermaye (TL)"):
+                    if alan in r and not r[alan]:
+                        r[alan] = o.get(alan, "")
+            arsiv = [r for r in e.get(tur, []) if 0 < yil_of(r) < ilk_yil]
+            hisse[tur] = sorted(yeni + arsiv, reverse=True,
+                                key=lambda r: tarih_cevir(r["Tarih"]).split("-")[::-1])
+        hisse["hata"] = None
+        sonuc.append(hisse)
     return sonuc
 
 
-# ─── Semaphore ile paralel çalıştırma ─────────────────────────────────────────
-async def isle(sembol: str, context, semaphore: asyncio.Semaphore,
-               sonuclar: list, sayac: dict, toplam: int):
-    async with semaphore:
-        page = await context.new_page()
-        try:
-            veri = await sembol_cek(sembol, page)
-            sonuclar.append(veri)
-            sayac["n"] += 1
-            n = sayac["n"]
-            if veri["hata"]:
-                print(f"[{n}/{toplam}] {sembol} HATA: {veri['hata']}", flush=True)
-            else:
-                t = len(veri["temettu"])
-                s = len(veri["sermaye_artirimi"])
-                print(f"[{n}/{toplam}] {sembol}  {t} temettu | {s} sermaye artirimi", flush=True)
-        finally:
-            await page.close()
-
-
-# ─── Güncel fiyatlar (TradingView Scanner, tek istek) ────────────────────────
-def fiyatlari_cek() -> dict:
-    istek = urllib.request.Request(
-        "https://scanner.tradingview.com/turkey/scan",
-        data=json.dumps({"columns": ["name", "close"], "range": [0, 2000]}).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
-    )
-    try:
-        with urllib.request.urlopen(istek, timeout=30) as yanit:
-            satirlar = json.load(yanit)["data"]
-        return {x["d"][0]: x["d"][1] for x in satirlar if x["d"][1]}
-    except Exception as e:
-        print(f"Fiyatlar alinamadi: {e}", flush=True)
-        return {}
-
-
-# ─── Ana fonksiyon ────────────────────────────────────────────────────────────
 async def main():
-    toplam = len(SEMBOLLER)
-    print(f"\nToplam {toplam} sembol | Eszamanli tab: {CONCURRENT_TABS}\n")
-
-    semaphore  = asyncio.Semaphore(CONCURRENT_TABS)
-    sonuclar   = []
-    sayac      = {"n": 0}
-    baslangic  = time.time()
-
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch(
-            headless=True,
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-blink-features=AutomationControlled",
-                "--disable-dev-shm-usage",
-            ],
-        )
-        context = await browser.new_context(
-            viewport={"width": 1280, "height": 900},
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-            ),
-            locale="tr-TR",
-            extra_http_headers={
-                "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8",
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            },
-        )
-
-        gorevler = [
-            asyncio.create_task(isle(s, context, semaphore, sonuclar, sayac, toplam))
-            for s in SEMBOLLER
-        ]
-        await asyncio.gather(*gorevler)
-
-        await context.close()
-        await browser.close()
-
-    sure = time.time() - baslangic
-    hatali = [s for s in sonuclar if s.get("hata")]
-    print(f"\nSure: {sure:.1f} sn ({sure/max(toplam,1):.1f} sn/sembol)")
-    print(f"Basarili: {toplam - len(hatali)} | Hatali: {len(hatali)}")
-
-    # Sonuclari sembol sirasina gore sirala
-    sembol_sira = {s: i for i, s in enumerate(SEMBOLLER)}
-    sonuclar.sort(key=lambda x: sembol_sira.get(x["sembol"], 9999))
-
-    fiyatlar = fiyatlari_cek()
-    for x in sonuclar:
-        x["fiyat"] = fiyatlar.get(x["sembol"])
-    print(f"Fiyat bulunan sembol: {sum(1 for x in sonuclar if x['fiyat'])}")
-
-    with open(CIKTI_JSON, "w", encoding="utf-8") as f:
-        json.dump(sonuclar, f, ensure_ascii=False, indent=2)
-    print(f"'{CIKTI_JSON}' yazildi -- {len(sonuclar)} sembol.")
-
-    if hatali:
-        with open(HATA_LOG, "w", encoding="utf-8") as f:
-            json.dump({"hatali": [s["sembol"] for s in hatali]}, f, ensure_ascii=False, indent=2)
-        print(f"Hatali semboller '{HATA_LOG}' dosyasina kaydedildi.")
+    yol = Path(CIKTI_JSON)
+    eski = json.loads(yol.read_text(encoding="utf-8")) if yol.exists() else []
+    veri, yillar = await kazi()
+    sonuc = birlestir(eski, veri, yillar)
+    gecici = yol.with_suffix(".tmp")
+    gecici.write_text(json.dumps(sonuc, ensure_ascii=False, indent=2), encoding="utf-8")
+    gecici.replace(yol)
+    print(f"'{CIKTI_JSON}' yazildi -- {len(sonuc)} sembol.")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except Exception as hata:
+        print("HATA:", hata)
+        sys.exit(1)
