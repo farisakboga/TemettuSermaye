@@ -21,12 +21,19 @@ jobs:
 
       - name: Bagimliliklari kur
         run: |
-          pip install playwright pandas
+          pip install playwright
           playwright install chromium
           playwright install-deps chromium
 
       - name: Veriyi cek
         run: python temettu_async.py
+
+      - name: Hata dosyalarini sakla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug
+          path: debug/
 
       - name: JSON'u commit et
         run: |
