@@ -105,15 +105,21 @@ def tarih_cevir(s: str) -> str:
 
 
 def sayi(s: str):
-    """'1.234,56 ₺', '% 3,2', '1,5 Mr' -> float; yoksa None."""
+    """'₺1,45', '1.59%', '57,10 M', '9,00 MR' -> float; yoksa None."""
     t = sade(s or "")
-    m = re.search(r"-?\d[\d.]*(?:,\d+)?", t)
+    m = re.search(r"-?\d[\d.,]*", t)
     if not m:
         return None
-    n = float(m.group(0).replace(".", "").replace(",", "."))
-    ek = re.match(r"\s*(mr|milyar|mn|milyon|bin)\b", t[m.end():])
+    ham = m.group(0).rstrip(".,")
+    if "," in ham:                                        # 1.234,56
+        ham = ham.replace(".", "").replace(",", ".")
+    elif "%" not in t and re.fullmatch(r"-?\d{1,3}(\.\d{3})+", ham):   # 1.234.567
+        ham = ham.replace(".", "")
+    n = float(ham)                                        # FVT verimi: 1.59%
+    ek = re.match(r"\s*(mr|milyar|mn|milyon|m|bin|b|k)\b", t[m.end():])
     if ek:
-        n *= {"mr": 1e9, "milyar": 1e9, "mn": 1e6, "milyon": 1e6, "bin": 1e3}[ek.group(1)]
+        n *= {"mr": 1e9, "milyar": 1e9, "mn": 1e6, "milyon": 1e6, "m": 1e6,
+              "bin": 1e3, "b": 1e3, "k": 1e3}[ek.group(1)]
     return n
 
 
@@ -355,6 +361,15 @@ def birlestir(eski: list, veri: dict, yillar: list) -> list:
                 for alan in ("Dağıtma Oranı (%)", "Bölünme Sonrası Sermaye (TL)"):
                     if alan in r and not r[alan]:
                         r[alan] = o.get(alan, "")
+                # FVT 2 haneye yuvarliyor: eski deger uyusuyorsa hassas olani koru
+                for alan, pay in (("Hisse Başı Brüt TL", 0.0051),
+                                  ("Hisse Başı Net TL", 0.0051),
+                                  ("Toplam Temettü (TL)", None)):
+                    yeni_n, eski_n = sayi(r.get(alan)), sayi(o.get(alan))
+                    if yeni_n is None or eski_n is None:
+                        continue
+                    if abs(yeni_n - eski_n) <= (pay or abs(yeni_n) * 0.005):
+                        r[alan] = o[alan]
             arsiv = [r for r in e.get(tur, []) if 0 < yil_of(r) < ilk_yil]
             hisse[tur] = sorted(yeni + arsiv, reverse=True,
                                 key=lambda r: tarih_cevir(r["Tarih"]).split("-")[::-1])
