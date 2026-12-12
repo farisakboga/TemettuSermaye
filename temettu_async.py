@@ -13,6 +13,7 @@ import asyncio
 import json
 import time
 import random
+import urllib.request
 from pathlib import Path
 import pandas as pd
 from playwright.async_api import async_playwright, Page
@@ -141,6 +142,22 @@ async def isle(sembol: str, context, semaphore: asyncio.Semaphore,
             await page.close()
 
 
+# ─── Güncel fiyatlar (TradingView Scanner, tek istek) ────────────────────────
+def fiyatlari_cek() -> dict:
+    istek = urllib.request.Request(
+        "https://scanner.tradingview.com/turkey/scan",
+        data=json.dumps({"columns": ["name", "close"], "range": [0, 2000]}).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+    )
+    try:
+        with urllib.request.urlopen(istek, timeout=30) as yanit:
+            satirlar = json.load(yanit)["data"]
+        return {x["d"][0]: x["d"][1] for x in satirlar if x["d"][1]}
+    except Exception as e:
+        print(f"Fiyatlar alinamadi: {e}", flush=True)
+        return {}
+
+
 # ─── Ana fonksiyon ────────────────────────────────────────────────────────────
 async def main():
     toplam = len(SEMBOLLER)
@@ -191,6 +208,11 @@ async def main():
     # Sonuclari sembol sirasina gore sirala
     sembol_sira = {s: i for i, s in enumerate(SEMBOLLER)}
     sonuclar.sort(key=lambda x: sembol_sira.get(x["sembol"], 9999))
+
+    fiyatlar = fiyatlari_cek()
+    for x in sonuclar:
+        x["fiyat"] = fiyatlar.get(x["sembol"])
+    print(f"Fiyat bulunan sembol: {sum(1 for x in sonuclar if x['fiyat'])}")
 
     with open(CIKTI_JSON, "w", encoding="utf-8") as f:
         json.dump(sonuclar, f, ensure_ascii=False, indent=2)
