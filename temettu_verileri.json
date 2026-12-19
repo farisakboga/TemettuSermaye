@@ -4799,14 +4799,6 @@
         "Dağıtma Oranı (%)": "% 29"
       },
       {
-        "Tarih": "27-04-2020",
-        "Temettü Verim (%)": "% 5,06",
-        "Hisse Başı Brüt TL": "0,2100 ₺",
-        "Hisse Başı Net TL": "0,1800 ₺",
-        "Toplam Temettü (TL)": "308.700.000 ₺",
-        "Dağıtma Oranı (%)": ""
-      },
-      {
         "Tarih": "17-04-2019",
         "Temettü Verim (%)": "% 14,69",
         "Hisse Başı Brüt TL": "0,6100 ₺",
@@ -4950,14 +4942,6 @@
   {
     "sembol": "ALKIM",
     "temettu": [
-      {
-        "Tarih": "12-04-2023",
-        "Temettü Verim (%)": "% 9,24",
-        "Hisse Başı Brüt TL": "0,9300 ₺",
-        "Hisse Başı Net TL": "0,8300 ₺",
-        "Toplam Temettü (TL)": "279.000.000 ₺",
-        "Dağıtma Oranı (%)": ""
-      },
       {
         "Tarih": "21-04-2022",
         "Temettü Verim (%)": "% 7,95",
@@ -7252,14 +7236,6 @@
         "Hisse Başı Net TL": "0,1700 ₺",
         "Toplam Temettü (TL)": "112.030.000 ₺",
         "Dağıtma Oranı (%)": "% 18"
-      },
-      {
-        "Tarih": "03-07-2024",
-        "Temettü Verim (%)": "% 2,44",
-        "Hisse Başı Brüt TL": "0,2000 ₺",
-        "Hisse Başı Net TL": "0,2000 ₺",
-        "Toplam Temettü (TL)": "131.800.000 ₺",
-        "Dağıtma Oranı (%)": ""
       }
     ],
     "sermaye_artirimi": [],
@@ -9149,14 +9125,6 @@
         "Hisse Başı Net TL": "1,1500 ₺",
         "Toplam Temettü (TL)": "1.360.000.000 ₺",
         "Dağıtma Oranı (%)": "% 60"
-      },
-      {
-        "Tarih": "07-05-2024",
-        "Temettü Verim (%)": "% 118,48",
-        "Hisse Başı Brüt TL": "2,5000 ₺",
-        "Hisse Başı Net TL": "2,2500 ₺",
-        "Toplam Temettü (TL)": "2.500.000.000 ₺",
-        "Dağıtma Oranı (%)": ""
       },
       {
         "Tarih": "31-07-2023",
@@ -13060,6 +13028,14 @@
   {
     "sembol": "BUCIM",
     "temettu": [
+      {
+        "Tarih": "18-06-2025",
+        "Temettü Verim (%)": "% 4,90",
+        "Hisse Başı Brüt TL": "0,0700 ₺",
+        "Hisse Başı Net TL": "0,0600 ₺",
+        "Toplam Temettü (TL)": "315.000.000 ₺",
+        "Dağıtma Oranı (%)": ""
+      },
       {
         "Tarih": "30-09-2024",
         "Temettü Verim (%)": "% 4,90",
@@ -17454,6 +17430,14 @@
         "Hisse Başı Net TL": "0,1600 ₺",
         "Toplam Temettü (TL)": "10.590.000 ₺",
         "Dağıtma Oranı (%)": "% 69"
+      },
+      {
+        "Tarih": "03-07-2024",
+        "Temettü Verim (%)": "% 3,74",
+        "Hisse Başı Brüt TL": "0,6300 ₺",
+        "Hisse Başı Net TL": "0,5700 ₺",
+        "Toplam Temettü (TL)": "35.120.000 ₺",
+        "Dağıtma Oranı (%)": ""
       }
     ],
     "sermaye_artirimi": [],
@@ -20657,14 +20641,6 @@
         "Dağıtma Oranı (%)": "% 74"
       },
       {
-        "Tarih": "12-04-2023",
-        "Temettü Verim (%)": "% 2,19",
-        "Hisse Başı Brüt TL": "2,3000 ₺",
-        "Hisse Başı Net TL": "2,0700 ₺",
-        "Toplam Temettü (TL)": "2.720.000.000 ₺",
-        "Dağıtma Oranı (%)": "% 19"
-      },
-      {
         "Tarih": "11-04-2022",
         "Temettü Verim (%)": "% 1,18",
         "Hisse Başı Brüt TL": "1,2400 ₺",
@@ -22011,6 +21987,14 @@
   {
     "sembol": "ESEN",
     "temettu": [
+      {
+        "Tarih": "12-04-2023",
+        "Temettü Verim (%)": "% 9,82",
+        "Hisse Başı Brüt TL": "0,1600 ₺",
+        "Hisse Başı Net TL": "0,1400 ₺",
+        "Toplam Temettü (TL)": "291.200.000 ₺",
+        "Dağıtma Oranı (%)": ""
+      },
       {
         "Tarih": "10-08-2022",
         "Temettü Verim (%)": "% 7,36",
@@ -27561,14 +27545,6 @@
         "Dağıtma Oranı (%)": "% 17"
       },
       {
-        "Tarih": "18-06-2025",
-        "Temettü Verim (%)": "",
-        "Hisse Başı Brüt TL": "0,0000 ₺",
-        "Hisse Başı Net TL": "0,0000 ₺",
-        "Toplam Temettü (TL)": "0 ₺",
-        "Dağıtma Oranı (%)": ""
-      },
-      {
         "Tarih": "19-07-2024",
         "Temettü Verim (%)": "% 1,05",
         "Hisse Başı Brüt TL": "0,0200 ₺",
@@ -30632,6 +30608,14 @@
   {
     "sembol": "ISDMR",
     "temettu": [
+      {
+        "Tarih": "03-06-2026",
+        "Temettü Verim (%)": "% 8,74",
+        "Hisse Başı Brüt TL": "4,5000 ₺",
+        "Hisse Başı Net TL": "3,8300 ₺",
+        "Toplam Temettü (TL)": "13.050.000.000 ₺",
+        "Dağıtma Oranı (%)": ""
+      },
       {
         "Tarih": "02-07-2025",
         "Temettü Verim (%)": "% 0,49",
@@ -36286,14 +36270,6 @@
         "Dağıtma Oranı (%)": "% 2"
       },
       {
-        "Tarih": "28-04-2026",
-        "Temettü Verim (%)": "% 0,91",
-        "Hisse Başı Brüt TL": "0,1000 ₺",
-        "Hisse Başı Net TL": "0,0800 ₺",
-        "Toplam Temettü (TL)": "2.800.000.000 ₺",
-        "Dağıtma Oranı (%)": ""
-      },
-      {
         "Tarih": "21-04-2026",
         "Temettü Verim (%)": "% 0,88",
         "Hisse Başı Brüt TL": "0,1000 ₺",
@@ -37031,6 +37007,14 @@
         "Hisse Başı Net TL": "0,6200 ₺",
         "Toplam Temettü (TL)": "298.080.000 ₺",
         "Dağıtma Oranı (%)": "% 7"
+      },
+      {
+        "Tarih": "07-05-2024",
+        "Temettü Verim (%)": "% 8,42",
+        "Hisse Başı Brüt TL": "0,6900 ₺",
+        "Hisse Başı Net TL": "0,6200 ₺",
+        "Toplam Temettü (TL)": "298.080.000 ₺",
+        "Dağıtma Oranı (%)": ""
       },
       {
         "Tarih": "30-11-2023",
@@ -51718,6 +51702,14 @@
         "Hisse Başı Net TL": "0,2700 ₺",
         "Toplam Temettü (TL)": "4.500.000 ₺",
         "Dağıtma Oranı (%)": "% 15"
+      },
+      {
+        "Tarih": "10-05-2023",
+        "Temettü Verim (%)": "% 0,31",
+        "Hisse Başı Brüt TL": "0,3000 ₺",
+        "Hisse Başı Net TL": "0,2700 ₺",
+        "Toplam Temettü (TL)": "4.500.000 ₺",
+        "Dağıtma Oranı (%)": ""
       },
       {
         "Tarih": "03-06-2022",
